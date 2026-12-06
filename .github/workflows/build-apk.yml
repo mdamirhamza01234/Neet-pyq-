@@ -5,6 +5,9 @@ on:
     branches: [main]
   workflow_dispatch:
 
+permissions:
+  contents: write
+
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -26,6 +29,8 @@ jobs:
           cp -n icon-*.png assets/ 2>/dev/null || true
           cp -n index.html www/index.html 2>/dev/null || true
           cp -n mock*.html www/mocks/ 2>/dev/null || true
+          sed -i "s/var APP_BUILD = 0;/var APP_BUILD = ${{ github.run_number }};/" www/index.html
+          grep -c "var APP_BUILD = ${{ github.run_number }};" www/index.html
           ls -R www assets
 
       - name: Install dependencies
@@ -52,7 +57,9 @@ jobs:
               @Override
               public void onCreate(Bundle savedInstanceState) {
                   registerPlugin(GemmaPlugin.class);
+                  registerPlugin(AppUpdaterPlugin.class);
                   super.onCreate(savedInstanceState);
+                  UpdateChecker.init(this);
               }
           }
           JAVA
@@ -65,6 +72,22 @@ jobs:
           grep -n "CAMERA\|largeHeap" android/app/src/main/AndroidManifest.xml
           head -3 "$DIR/GemmaPlugin.java"
 
+      - name: Add auto-update (popup, notification, in-app download)
+        run: |
+          APPID=$(node -p "require('./capacitor.config.json').appId")
+          D=android/app/src/main/java/$(echo "$APPID" | tr . /)
+          sed -E "s/^package .*;/package $APPID;/" UpdateChecker.java > "$D/UpdateChecker.java"
+          sed -E "s/^package .*;/package $APPID;/" AppUpdaterPlugin.java > "$D/AppUpdaterPlugin.java"
+          sed -i '0,/^dependencies {/s//dependencies {\n    implementation "androidx.work:work-runtime:2.9.1"/' android/app/build.gradle
+          M=android/app/src/main/AndroidManifest.xml
+          grep -q POST_NOTIFICATIONS "$M" || sed -i 's#<application#<uses-permission android:name="android.permission.POST_NOTIFICATIONS" />\n    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />\n    <application#' "$M"
+          FP=android/app/src/main/res/xml/file_paths.xml
+          if [ -f "$FP" ] && ! grep -q "cache-path" "$FP"; then sed -i 's#</paths>#    <cache-path name="app_updates" path="." />\n</paths>#' "$FP"; fi
+          grep -n "fileprovider" "$M" | head -2; cat "$FP" 2>/dev/null | head -12
+          mkdir -p android/app/src/main/res/values
+          printf '<?xml version="1.0" encoding="utf-8"?>\n<resources>\n    <string name="update_build">%s</string>\n    <string name="update_repo">%s</string>\n</resources>\n' "${{ github.run_number }}" "${{ github.repository }}" > android/app/src/main/res/values/update_info.xml
+          echo "Auto-update added (build ${{ github.run_number }})"
+
       - name: Upgrade Gradle for Java 21
         run: sed -i 's#gradle-8.2.1-all.zip#gradle-8.7-all.zip#' android/gradle/wrapper/gradle-wrapper.properties
 
@@ -73,6 +96,12 @@ jobs:
 
       - name: Sync web files
         run: npx cap sync android
+
+      - name: Use fixed signing key
+        run: |
+          mkdir -p ~/.android
+          cp debug.keystore ~/.android/debug.keystore
+          keytool -list -keystore ~/.android/debug.keystore -storepass android 2>&1 | tail -2
 
       - name: Build debug APK
         working-directory: android
@@ -85,3 +114,14 @@ jobs:
         with:
           name: NEET-PYQ-apk
           path: android/app/build/outputs/apk/debug/app-debug.apk
+
+      - name: Name the APK
+        run: cp android/app/build/outputs/apk/debug/app-debug.apk NEET-PYQ.apk
+
+      - name: Publish to Releases
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: build-${{ github.run_number }}
+          name: NEET PYQ - build ${{ github.run_number }}
+          body: ${{ github.event.head_commit.message }}
+          files: NEET-PYQ.apk

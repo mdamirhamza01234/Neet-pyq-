@@ -21,6 +21,32 @@
 @keyframes spRing{0%{opacity:.7;transform:scale(.92)}100%{opacity:0;transform:scale(1.35)}}
 @keyframes spBar{to{width:100%}}
 @media (prefers-reduced-motion:reduce){#splash img,#splash .logo::before,#splash .logo::after{animation:none;opacity:1;transform:none}}
+
+/* ---- auto update ---- */
+  .upd-bg { position: fixed; inset: 0; z-index: 95; display: none; align-items: center; justify-content: center; padding: 22px; background: rgba(2,6,16,.7); -webkit-backdrop-filter: blur(4px); backdrop-filter: blur(4px); }
+  .upd-bg.show { display: flex; animation: updrise .25s ease both; }
+  .upd-card { width: min(100%, 380px); border-radius: 24px; padding: 24px 22px 20px; background: linear-gradient(160deg, #162447, #131d35 60%); border: 1px solid #2d4373; box-shadow: 0 24px 70px rgba(0,0,0,.6); text-align: center; }
+  .upd-ic { width: 60px; height: 60px; margin: 0 auto 14px; border-radius: 20px; display: grid; place-items: center; background: linear-gradient(135deg, #2563eb, #22d3ee); box-shadow: 0 10px 26px rgba(37,99,235,.4); }
+  .upd-ic svg { width: 30px; height: 30px; fill: none; stroke: #fff; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+  .upd-card h3 { font-size: 20px; font-weight: 800; margin-bottom: 4px; }
+  .upd-card .upd-v { display: inline-block; font-size: 12px; font-weight: 700; color: #fbbf24; padding: 4px 11px; border-radius: 999px; border: 1px solid rgba(251,191,36,.35); background: rgba(251,191,36,.08); margin-bottom: 12px; }
+  .upd-card p { font-size: 13.5px; line-height: 1.6; color: #c6d3ec; }
+  .upd-notes { margin-top: 12px; text-align: left; max-height: 120px; overflow: auto; font-size: 12.5px; line-height: 1.55; color: #aebbd6; padding: 10px 12px; border-radius: 12px; background: rgba(255,255,255,.05); border: 1px solid var(--line); white-space: pre-wrap; }
+  .upd-actions { display: flex; flex-direction: column; gap: 8px; margin-top: 18px; }
+  .upd-actions button { height: 48px; border-radius: 14px; font-size: 15px; font-weight: 700; }
+  .upd-go { background: linear-gradient(135deg, #2563eb, #0891b2); color: #fff; box-shadow: 0 8px 22px rgba(37,99,235,.35); }
+  .upd-later { color: #9fb0cf; background: transparent; }
+  .upd-prog { margin-top: 16px; display: none; }
+  .upd-prog.on { display: block; }
+  .upd-prog .pb { height: 8px; border-radius: 8px; background: rgba(255,255,255,.12); overflow: hidden; }
+  .upd-prog .pb i { display: block; height: 100%; width: 0; border-radius: 8px; background: linear-gradient(90deg, #22d3ee, #2563eb); transition: width .25s; }
+  .upd-prog .pt { margin-top: 8px; font-size: 12.5px; color: #c6d3ec; }
+  .upd-hint { margin-top: 10px; font-size: 11.5px; color: #9fb0cf; }
+  @keyframes updrise { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
+  .upd-card { color: #eaf0ff; font-family: inherit; text-align: center; border: 1px solid rgba(255,255,255,.1); }
+  .upd-card button { border: 0; cursor: pointer; font-family: inherit; }
+  #updToast { position: fixed; left: 50%; bottom: 90px; transform: translateX(-50%); z-index: 99; background: #111b33; color: #fff; padding: 10px 16px; border-radius: 999px; font-size: 13px; display: none; max-width: 86vw; }
+  #verPill { position: fixed; left: 10px; bottom: 10px; z-index: 40; font-size: 11px; padding: 5px 10px; border-radius: 999px; background: rgba(15,23,42,.72); color: #cbd5e1; border: 1px solid rgba(255,255,255,.12); cursor: pointer; }
 </style>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -993,7 +1019,7 @@ function topicHits(ids,paper){
   return res.sort((a,b)=>a.pi-b.pi||a.n-b.n);
 }
 async function showHits(hits,off){
-  const sl=hits.slice(off,off+5);
+  const sl=hits.slice(off);
   for(const h of sl){const arr=await getMock(h.pi), q=arr.find(x=>x.id===h.n); if(q) showQ(h.pi,q);}
   const left=hits.length-off-sl.length;
   if(left>0){const b=bot('<div class="yn"><button>➕ Aur dikhao ('+left+' baaki)</button></div>');b.querySelector('button').onclick=()=>{b.remove();showHits(hits,off+5);};}
@@ -1195,5 +1221,112 @@ hmList.addEventListener('click',e=>{
   else if(b.dataset.o!==undefined){const a=h[+b.dataset.o];hmShow(false);openMockViewer(a.title+' — Result',a.dataId,a);}
 });
 </script>
+<div id="updToast"></div>
+<button type="button" id="verPill" hidden aria-label="Update check"></button>
+<div class="upd-bg" id="updBg" role="dialog" aria-modal="true" aria-labelledby="updT">
+  <div class="upd-card">
+    <div class="upd-ic"><svg viewBox="0 0 24 24"><path d="M12 4v11m0 0l-4-4m4 4l4-4M5 20h14"/></svg></div>
+    <h3 id="updT">Naya update aaya hai!</h3>
+    <span class="upd-v" id="updV"></span>
+    <p id="updP">App ka naya version ready hai. Update karke naye chapters aur features paao.</p>
+    <div class="upd-notes" id="updN" hidden></div>
+    <div class="upd-prog" id="updProg"><div class="pb"><i id="updBar"></i></div><div class="pt" id="updPt">Download shuru ho raha hai…</div></div>
+    <div class="upd-actions">
+      <button type="button" class="upd-go" id="updGo">Abhi Update Karo</button>
+      <button type="button" class="upd-later" id="updLater">Baad mein</button>
+    </div>
+    <div class="upd-hint">Download app ke andar hi hoga. Phir Android ka Install screen aayega, wahan Install / Update dabao.</div>
+  </div>
+</div>
+<script>
+/* ============ auto update check (GitHub Releases) ============ */
+(function () {
+  'use strict';
+  var REPO = 'mdamirhamza01234/Neet-pyq-';
+  var APP_BUILD = 0; /* build workflow yahan apna build number likhta hai */
+  var $ = function (id) { return document.getElementById(id); };
+  var bg = $('updBg'), cur = null, busy = false;
+  function lsg(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
+  function lss(k, v) { try { localStorage.setItem(k, v); } catch (e) {} }
+  function toast(m) { var t = $('updToast'); if (!t) return; t.textContent = m; t.style.display = 'block'; clearTimeout(toast.h); toast.h = setTimeout(function () { t.style.display = 'none'; }, 2600); }
+  var ver = $('verPill'); if (ver) { ver.textContent = APP_BUILD ? 'build ' + APP_BUILD + ' \u21bb' : ''; ver.hidden = !APP_BUILD; ver.addEventListener('click', function () { check(true); }); }
+
+  function buildOf(rel) { var m = /(\d+)/.exec(rel && rel.tag_name || ''); return m ? +m[1] : 0; }
+  function apkUrl(rel) {
+    var a = (rel.assets || []).filter(function (x) { return /\.apk$/i.test(x.name || ''); })[0];
+    return a ? a.browser_download_url : rel.html_url;
+  }
+  function clean(t) { return String(t || '').replace(/<[^>]+>/g, '').replace(/[#*`>_]/g, '').replace(/\r/g, '').trim().slice(0, 500); }
+
+  function show(rel, b) {
+    cur = { rel: rel, b: b };
+    $('updV').textContent = 'Build ' + APP_BUILD + ' \u2192 Build ' + b;
+    var notes = clean(rel.body), n = $('updN');
+    n.textContent = notes; n.hidden = !notes;
+    bg.classList.add('show');
+  }
+  function hide() { bg.classList.remove('show'); }
+  var UP = null;
+  try { if (window.Capacitor && window.Capacitor.isPluginAvailable && window.Capacitor.isPluginAvailable('AppUpdater')) UP = window.Capacitor.Plugins.AppUpdater; } catch (e) { UP = null; }
+  var downloading = false;
+  function setProg(on, pct, txt) {
+    $('updProg').classList.toggle('on', on);
+    if (pct != null) $('updBar').style.width = pct + '%';
+    if (txt) $('updPt').textContent = txt;
+  }
+  function browserFallback(u) { try { window.location.href = u; } catch (e) { window.open(u, '_blank'); } }
+  $('updGo').addEventListener('click', function () {
+    if (!cur || downloading) return; var u = apkUrl(cur.rel);
+    if (!UP) { hide(); toast('Download shuru ho raha hai\u2026'); browserFallback(u); return; }
+    downloading = true; $('updGo').disabled = true; $('updLater').disabled = true;
+    $('updGo').textContent = 'Download ho raha hai\u2026';
+    setProg(true, 0, 'Download shuru ho raha hai\u2026');
+    var h = null;
+    function end() { downloading = false; $('updGo').disabled = false; $('updLater').disabled = false; $('updGo').textContent = 'Abhi Update Karo'; if (h && h.remove) h.remove(); }
+    try {
+      UP.addListener('progress', function (e) {
+        if (e.pct >= 0) setProg(true, e.pct, 'Download: ' + e.pct + '% (' + Math.round(e.done / 1048576) + ' / ' + Math.round(e.total / 1048576) + ' MB)');
+        else setProg(true, 50, 'Download: ' + Math.round(e.done / 1048576) + ' MB');
+      }).then(function (hh) { h = hh; });
+    } catch (e) {}
+    UP.install({ url: u }).then(function () {
+      setProg(true, 100, 'Ho gaya! Install screen mein Update dabao.'); end(); setTimeout(hide, 1500);
+    }).catch(function (err) {
+      var m = String(err && (err.message || err) || '');
+      end();
+      if (/needs_permission/.test(m)) { setProg(true, 0, 'Settings mein "Is source se install allow karo" ON karo, phir wapas aakar dobara dabao.'); return; }
+      setProg(true, 0, 'Download fail hua (' + m.slice(0, 40) + '). Dobara try karo.');
+    });
+  });
+  $('updLater').addEventListener('click', function () { if (cur) lss('pyq_upd_skip', String(cur.b)); hide(); });
+  bg.addEventListener('click', function (e) { if (e.target === bg) { if (cur) lss('pyq_upd_skip', String(cur.b)); hide(); } });
+
+  function check(manual) {
+    if (busy) return; busy = true;
+    if (manual) toast('Update check ho raha hai\u2026');
+    var ctl = ('AbortController' in window) ? new AbortController() : null;
+    var to = setTimeout(function () { if (ctl) ctl.abort(); }, 12000);
+    fetch('https://api.github.com/repos/' + REPO + '/releases/latest', { headers: { 'Accept': 'application/vnd.github+json' }, signal: ctl ? ctl.signal : undefined })
+      .then(function (r) { if (!r.ok) throw new Error('http ' + r.status); return r.json(); })
+      .then(function (rel) {
+        var b = buildOf(rel);
+        if (!APP_BUILD) { if (manual) toast('Ye development version hai'); return; }
+        if (b > APP_BUILD) {
+          if (manual || lsg('pyq_upd_skip') !== String(b)) show(rel, b);
+        } else if (manual) toast('App up to date hai \u2713 (build ' + APP_BUILD + ')');
+      })
+      .catch(function () { if (manual) toast('Update check nahi ho paya. Internet check karo.'); })
+      .then(function () { clearTimeout(to); busy = false; });
+  }
+  window.__checkUpdate = check;
+
+  /* app khulte hi (thoda ruk kar) aur wapas aane par check */
+  var last = 0;
+  function auto() { var now = Date.now(); if (now - last < 30 * 60 * 1000) return; last = now; check(false); }
+  window.addEventListener('load', function () { setTimeout(auto, 2500); });
+  document.addEventListener('visibilitychange', function () { if (!document.hidden) auto(); });
+})();
+</script>
+
 </body>
 </html>
