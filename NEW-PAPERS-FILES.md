@@ -43,3 +43,9 @@ mock test ke data se table banata hai, ya usi PDF ke answer-key page par khulta 
 
 Agar kisi paper ki ek hi PDF mein solutions bhi hain, to bas paper wali file daalo aur `index.html` mein
 us paper ki `keyFile` ko `""` kar do.
+
+## Extra PDFs (abhi app ke buttons se jude nahi)
+
+- `pdfs/neet-2020-corona-questions.pdf` — Corona 2020 sirf questions (24 pages, scan)
+- `pdfs/neet-2023-manipur-allen-scan.pdf` — Manipur 2023 Allen (scan)
+- `pdfs/neet-2019-detailed-solutions.pdf` — NEET 2019 detailed solutions (8 pages)
