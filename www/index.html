@@ -220,6 +220,7 @@ header{padding:0 46px}
 #cbIn::placeholder{color:#7f93a3}
 #cbSend{width:42px;height:42px;padding:0;border-radius:50%;background:#2e86de;display:flex;align-items:center;justify-content:center}
 .qimg{display:block;max-width:100%;height:auto;background:#fff;border-radius:8px;margin-top:8px}
+.qframe{width:100%;min-width:240px;height:220px;border:0}
 </style>
 <style>
 #cbSet{display:none;position:absolute;inset:0;background:rgba(0,0,0,.6);z-index:5;align-items:center;justify-content:center;padding:16px;border-radius:inherit}
@@ -942,6 +943,19 @@ async function getMock(i){
     const st=raw.indexOf('[',a), en=raw.indexOf('];',st);
     return MOCKQ[i]=JSON.parse(raw.slice(st,en+1));
   }
+  /* naya test engine: sab kuch app-data-holder JSON mein */
+  const hm=raw.match(/<script id="app-data-holder" type="application\/json">([\s\S]*?)<\/script>/);
+  if(hm){
+    const D=JSON.parse(hm[1]), bon=D.bonus||[];
+    return MOCKQ[i]=D.answers.map((k,n)=>{
+      const ks=[].concat(k);
+      const q={id:n+1,subject:(D.subjects&&D.subjects[n])||'',answer:(bon.includes(n)||k===5)?'drop':ks[0]};
+      if(ks[1]) q.altAnswer=ks[1];
+      if(D.qtx){q.text=D.qtx[n];q.figs=(D.qfg&&D.qfg[n])||[];}
+      else q.img=D.qimg[n];
+      return q;
+    });
+  }
   /* 2025 / 2024 mock: sawal alag JSON blocks mein hain (IMAGES / ANSWERS / SUBJECT) */
   const jb=id=>{const k=raw.indexOf('id="'+id+'"'); if(k<0) return null; const s0=raw.indexOf('>',k)+1, e0=raw.indexOf('<\/script>',s0); return JSON.parse(raw.slice(s0,e0));};
   const im=jb('IMAGES_DATA_JSON'), an=jb('ANSWERS_DATA_JSON'), sj=jb('SUBJECT_DATA_JSON');
@@ -977,15 +991,25 @@ function pickNums(t,pi){
   return [...new Set(ns.map(fix))].filter(n=>n>=1&&n<=max).slice(0,5);
 }
 const ansTxt=q=>q.answer==='drop'?'Ye sawal NTA ne <b>drop</b> kiya tha (sabko marks mile).':'Sahi answer: <b>Option '+q.answer+'</b>'+(q.altAnswer?' (Option '+q.altAnswer+' bhi sahi maana gaya)':'');
+/* text wale sawal ko usi mock file ke renderer se dikhate hain (formula + figure sahi aate hain) */
+async function fillQ(fr,pi,id){
+  const raw=await (await fetch('mocks/'+tests[pi].mockDataId+'.html')).text();
+  const js='<script>KILL=true;done=true;var h=qHtml('+(id-1)+');document.body.innerHTML=\'<div id="one" class="qtx" style="padding:10px;font-size:15px;overflow-x:auto">\'+h+\'</div>\';document.documentElement.classList.remove("dark");document.body.style.cssText="margin:0;min-height:0;background:#fff;color:#111";<\/script>';
+  const i=raw.lastIndexOf('</body>');
+  fr.onload=()=>{const fit=()=>{const o=fr.contentDocument&&fr.contentDocument.getElementById('one'); if(o) fr.style.height=o.offsetHeight+'px';}; fit(); setTimeout(fit,600);};
+  fr.srcdoc=raw.slice(0,i)+js+raw.slice(i);
+}
 function showQ(pi,q){
-  const d=bot(`<b>${PN[pi]}</b> · Q${q.id} · <small>${q.subject}</small><img class="qimg" alt="Q${q.id}" src="data:image/png;base64,${q.img}"><div class="yn"><button data-a>✅ Answer</button>${q.answer==='drop'?'':'<button data-e>💡 Samjhao</button>'}</div>`);
+  const d=bot(`<b>${PN[pi]}</b> · Q${q.id} · <small>${q.subject}</small>${q.text!=null?`<iframe class="qimg qframe" title="Q${q.id}"></iframe>`:`<img class="qimg" alt="Q${q.id}" src="data:image/png;base64,${q.img}">`}<div class="yn"><button data-a>✅ Answer</button>${q.answer==='drop'?'':'<button data-e>💡 Samjhao</button>'}</div>`);
+  const fr=d.querySelector('.qframe'); if(fr) fillQ(fr,pi,q.id);
   const a=d.querySelector('[data-a]'), e=d.querySelector('[data-e]');
   a.onclick=()=>{a.remove();d.insertAdjacentHTML('beforeend','<div class="ansx" style="margin-top:8px">'+ansTxt(q)+'</div>');cbM.scrollTop=cbM.scrollHeight;};
   if(e) e.onclick=async()=>{
     if(!navigator.onLine||!localStorage.getItem('cbKey')){d.insertAdjacentHTML('beforeend','<div style="margin-top:8px"><small>Samjhane ke liye internet + ⚙️ mein Gemini key chahiye.</small></div>');return;}
     e.remove(); const x=document.createElement('div'); x.style.marginTop='8px'; x.innerHTML='Samjha raha hoon…'; d.appendChild(x);
     try{
-      const t=await gem('Photo mein NEET ka ek sawal hai. NTA answer key ke mutabik sahi option: '+q.answer+'. Simple Hinglish mein step-by-step samjhao ki ye option kyun sahi hai, zaroori formula likho. Sahi option badalna mat.',false,{mime:'image/png',data:q.img});
+      const fig=q.text!=null?((q.figs.join(' ').match(/base64,([A-Za-z0-9+\/=]+)/)||[])[1]||(q.figs[0]&&q.figs[0][0]!=='<'?q.figs[0]:'')):q.img;
+      const t=await gem((q.text!=null?'Ye NEET ka sawal hai:\n'+q.text+'\n':'Photo mein NEET ka ek sawal hai. ')+'NTA answer key ke mutabik sahi option: '+q.answer+'. Simple Hinglish mein step-by-step samjhao ki ye option kyun sahi hai, zaroori formula likho. Sahi option badalna mat.',false,fig?{mime:q.text!=null&&fig[0]==='/'?'image/jpeg':'image/png',data:fig}:undefined);
       x.innerHTML=fmtAI(t);
     }catch(er){x.innerHTML='⚠️ '+esc(er.message);}
     cbM.scrollTop=cbM.scrollHeight;
@@ -1153,6 +1177,31 @@ function ask(text){
 /* ===== TEST RECORD (hamburger menu) ===== */
 function hookFn(R){
   var A=typeof state!=='undefined';
+  if(typeof userAns!=='undefined'){
+    if(R){
+      if(R.v!==2){alert('Ye record purane test paper ka hai. Paper badal gaya hai, isliye poora result nahi dikha sakte.');return;}
+      KILL=true; done=true;
+      R.responses.forEach(function(x,i){userAns[i]=x;});
+      ['startScreen','testScreen'].forEach(function(id){document.getElementById(id).classList.add('hidden');});
+      showResults(); return;
+    }
+    var fin=window.finishTest;
+    window.finishTest=function(){
+      fin.apply(this,arguments);
+      var o={v:2,responses:userAns.slice(),score:0,correct:0,wrong:0,skipped:0,wrongQs:[],skippedQs:[],subj:[],used:0};
+      var sub={};
+      for(var i=0;i<N;i++){
+        var g=grade(i), n=String(DATA.subjects[i]).replace(/ [AB]$/,'');
+        o.score+=g.m; o.used+=qTime[i]; sub[n]=(sub[n]||0)+g.m;
+        if(g.c==='wrong'){o.wrong++;o.wrongQs.push(i+1);}
+        else if(g.c==='skipped'){o.skipped++;o.skippedQs.push(i+1);}
+        else o.correct++;
+      }
+      o.max=EFFN*4; o.subj=Object.keys(sub).map(function(k){return [k,sub[k]];});
+      try{parent.postMessage({neetAttempt:o},'*');}catch(e){}
+    };
+    return;
+  }
   function replay(){
     if(A){Object.assign(state.responses,R.responses);state.lang=R.lang||state.lang;document.getElementById('startScreen').classList.add('hidden');state.submitted=true;computeAndShowResult();}
     else{Object.assign(responses,R.responses);document.getElementById('start-screen').style.display='none';submitTest();}

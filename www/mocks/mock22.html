@@ -360,7 +360,7 @@ function grade(i){
   const ty=TYPES[i], S=SCH[ty], k=DATA.answers[i], u=userAns[i];
   if(BON.has(i)) return {c:'correct',m:(S&&S.pos)||0};
   if(!answered(i)) return {c:'skipped',m:0};
-  if(ty==='s'||ty==='x') return (u===k||k===5) ? {c:'correct',m:S.pos} : {c:'wrong',m:-S.neg};
+  if(ty==='s'||ty==='x') return (u===k||k===5||(Array.isArray(k)&&k.indexOf(u)>=0)) ? {c:'correct',m:S.pos} : {c:'wrong',m:-S.neg};
   if(ty==='m'){ const key=k||[];
     if(u.some(x=>key.indexOf(x)<0)) return {c:'wrong',m:-S.neg};
     if(u.length===key.length) return {c:'correct',m:S.pos};
@@ -374,6 +374,7 @@ function ansTxt(i){ const ty=TYPES[i], u=userAns[i];
 function keyTxt(i){ const ty=TYPES[i], k=DATA.answers[i]; if(BON.has(i)) return 'Bonus / Dropped (full marks to all)';
   if(ty==='m') return (k&&k.length) ? k.map(x=>LBL[x]).join(', ') : '\u2014';
   if(ty==='n') return k==null ? '\u2014' : String(k);
+  if(Array.isArray(k)) return 'Option '+k.map(x=>LBL[x]).join(' / ');
   return k===5 ? 'Bonus (any option)' : k ? 'Option '+LBL[k] : '\u2014'; }
 const status = new Array(N).fill('notvisited'); // notvisited, notanswered, answered, marked
 let current = 0;
