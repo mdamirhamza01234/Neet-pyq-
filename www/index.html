@@ -220,7 +220,16 @@ header{padding:0 46px}
 #cbIn::placeholder{color:#7f93a3}
 #cbSend{width:42px;height:42px;padding:0;border-radius:50%;background:#2e86de;display:flex;align-items:center;justify-content:center}
 .qimg{display:block;max-width:100%;height:auto;background:#fff;border-radius:8px;margin-top:8px}
-.qframe{width:100%;min-width:240px;height:220px;border:0}
+.cbm .qframe{position:static;display:block;width:100%;height:320px;border:0;background:#fff;border-radius:8px;margin-top:8px}
+.cbm.bot:has(.qframe),.cbm.bot:has(.cqimg){max-width:100%;width:100%;box-sizing:border-box;flex-shrink:0}
+.cqimg{display:flex;gap:8px;margin-top:8px}
+.cqimg button{flex:1;padding:12px 0;border-radius:10px;border:2px solid #3b4b59;background:transparent;color:inherit;font-size:16px;font-weight:700}
+.cqimg button.selected{background:#2e86de;border-color:#2e86de;color:#fff}
+.cqimg button.ok{background:#1e9e4a;border-color:#1e9e4a;color:#fff}
+.cqimg button.no{background:#d93636;border-color:#d93636;color:#fff}
+.cqres:not(:empty){margin-top:8px}
+.yn button:disabled{opacity:.45}
+.yn [hidden]{display:none}
 </style>
 <style>
 #cbSet{display:none;position:absolute;inset:0;background:rgba(0,0,0,.6);z-index:5;align-items:center;justify-content:center;padding:16px;border-radius:inherit}
@@ -991,20 +1000,53 @@ function pickNums(t,pi){
   return [...new Set(ns.map(fix))].filter(n=>n>=1&&n<=max).slice(0,5);
 }
 const ansTxt=q=>q.answer==='drop'?'Ye sawal NTA ne <b>drop</b> kiya tha (sabko marks mile).':'Sahi answer: <b>Option '+q.answer+'</b>'+(q.altAnswer?' (Option '+q.altAnswer+' bhi sahi maana gaya)':'');
-/* text wale sawal ko usi mock file ke renderer se dikhate hain (formula + figure sahi aate hain) */
-async function fillQ(fr,pi,id){
+/* text wale sawal ko usi mock file ke renderer se dikhate hain (formula + figure sahi aate hain), option test jaise cards */
+async function fillQ(fr,pi,id,ready){
   const raw=await (await fetch('mocks/'+tests[pi].mockDataId+'.html')).text();
-  const js='<script>KILL=true;done=true;var h=qHtml('+(id-1)+');document.body.innerHTML=\'<div id="one" class="qtx" style="padding:10px;font-size:15px;overflow-x:auto">\'+h+\'</div>\';document.documentElement.classList.remove("dark");document.body.style.cssText="margin:0;min-height:0;background:#fff;color:#111";<\/script>';
+  const js='<script>KILL=true;done=true;(function(){var i='+(id-1)+',s=optSplit(i,true),h=\'<div class="qtx">\'+(s?s.body:qHtml(i))+\'</div><div class="options-row\'+(s?\' cards\':\'\')+\'" id="cqo">\';'
+    +'for(var o=1;o<=4;o++)h+=s?\'<button class="opt-btn opt-card" data-o="\'+o+\'"><span class="oc-n">\'+o+\'</span><span class="oc-t">\'+s.opts[o-1]+\'</span><span class="oc-r"></span></button>\':\'<button class="opt-btn" data-o="\'+o+\'">\'+o+\'</button>\';'
+    +'document.body.innerHTML=\'<div id="one" style="padding:10px;font-size:15px;overflow-x:auto">\'+h+\'</div><div id="sol" hidden style="margin-top:10px;border-top:2px dashed #ccc;padding-top:8px"></div></div>\';'
+    +'window.cqSol=function(){var e=document.getElementById("sol");e.innerHTML=\'<b>Solution</b><br>\'+sHtml(i);e.hidden=false;};window.cqHas=!!(DATA.stx&&DATA.stx[i]);})();'
+    +'document.documentElement.classList.remove("dark");document.body.style.cssText="margin:0;min-height:0;display:block;background:#fff;color:#111";'
+    +'var st=document.createElement("style");st.textContent="#cqo{margin-top:10px;padding:0}#cqo .opt-btn.ok{background:#e3f7e8!important;border-color:#1e9e4a!important;color:#111!important}#cqo .opt-btn.no{background:#fde8e8!important;border-color:#d93636!important;color:#111!important}#cqo .opt-btn.ok .oc-r,#cqo .opt-btn.no .oc-r{border-color:currentColor!important;background:none!important}";document.head.appendChild(st);<\/script>';
   const i=raw.lastIndexOf('</body>');
-  fr.onload=()=>{const fit=()=>{const o=fr.contentDocument&&fr.contentDocument.getElementById('one'); if(o) fr.style.height=o.offsetHeight+'px';}; fit(); setTimeout(fit,600);};
+  fr.onload=()=>{
+    const w=fr.contentWindow, o=fr.contentDocument.getElementById('one'); if(!o) return;
+    const fit=()=>{if(o.offsetHeight) fr.style.height=o.offsetHeight+4+'px';};
+    new w.ResizeObserver(fit).observe(o); fit();
+    ready([...o.querySelectorAll('[data-o]')],w);
+  };
   fr.srcdoc=raw.slice(0,i)+js+raw.slice(i);
 }
 function showQ(pi,q){
-  const d=bot(`<b>${PN[pi]}</b> · Q${q.id} · <small>${q.subject}</small>${q.text!=null?`<iframe class="qimg qframe" title="Q${q.id}"></iframe>`:`<img class="qimg" alt="Q${q.id}" src="data:image/png;base64,${q.img}">`}<div class="yn"><button data-a>✅ Answer</button>${q.answer==='drop'?'':'<button data-e>💡 Samjhao</button>'}</div>`);
-  const fr=d.querySelector('.qframe'); if(fr) fillQ(fr,pi,q.id);
-  const a=d.querySelector('[data-a]'), e=d.querySelector('[data-e]');
-  a.onclick=()=>{a.remove();d.insertAdjacentHTML('beforeend','<div class="ansx" style="margin-top:8px">'+ansTxt(q)+'</div>');cbM.scrollTop=cbM.scrollHeight;};
-  if(e) e.onclick=async()=>{
+  const txt=q.text!=null;
+  const d=bot(`<b>${PN[pi]}</b> · Q${q.id} · <small>${q.subject}</small>${txt?`<iframe class="qframe" title="Q${q.id}"></iframe>`:`<img class="qimg" alt="Q${q.id}" src="data:image/png;base64,${q.img}"><div class="cqimg">${[1,2,3,4].map(n=>`<button data-o="${n}">${n}</button>`).join('')}</div>`}<div class="yn"><button data-s disabled>Submit</button><button data-a>👁 Answer dekho</button></div><div class="cqres"></div><div class="yn cqmore"></div>`);
+  const sb=d.querySelector('[data-s]'), a=d.querySelector('[data-a]'), res=d.querySelector('.cqres'), more=d.querySelector('.cqmore');
+  let opts=[], win=null, pick=0, locked=false;
+  const paint=()=>opts.forEach(b=>{
+    const n=+b.dataset.o, ok=q.answer==='drop'||n===+q.answer||n===+q.altAnswer;
+    b.classList.toggle('selected',!locked&&n===pick);
+    b.classList.toggle('ok',locked&&ok&&q.answer!=='drop');
+    b.classList.toggle('no',locked&&!ok&&n===pick);
+  });
+  const ready=(list,w)=>{
+    opts=list; win=w;
+    opts.forEach(b=>b.onclick=()=>{if(locked)return;const n=+b.dataset.o;pick=pick===n?0:n;sb.disabled=!pick;paint();});
+  };
+  const finish=answered=>{
+    locked=true; paint(); sb.hidden=a.hidden=true;
+    const right=answered&&(q.answer==='drop'||pick===+q.answer||pick===+q.altAnswer);
+    res.innerHTML=(answered?(right?'✅ <b>Sahi jawab!</b> (+4)<br>':'❌ <b>Galat jawab</b> (−1)<br>'):'')+ansTxt(q);
+    more.innerHTML=(win&&win.cqHas?'<button data-v>📖 Solution</button>':'')+(q.answer==='drop'?'':'<button data-e>💡 Samjhao</button>')+'<button data-r>🔁 Dobara</button>';
+    const v=more.querySelector('[data-v]'), e=more.querySelector('[data-e]');
+    if(v) v.onclick=()=>{v.remove();win.cqSol();};
+    more.querySelector('[data-r]').onclick=()=>{locked=false;pick=0;paint();sb.disabled=true;sb.hidden=a.hidden=false;res.innerHTML=more.innerHTML='';if(win)win.document.getElementById('sol').hidden=true;};
+    if(e) explain(e);
+  };
+  sb.onclick=()=>{if(pick) finish(true);};
+  a.onclick=()=>finish(false);
+  if(txt) fillQ(d.querySelector('.qframe'),pi,q.id,ready); else ready([...d.querySelectorAll('[data-o]')],null);
+  const explain=e=>e.onclick=async()=>{
     if(!navigator.onLine||!localStorage.getItem('cbKey')){d.insertAdjacentHTML('beforeend','<div style="margin-top:8px"><small>Samjhane ke liye internet + ⚙️ mein Gemini key chahiye.</small></div>');return;}
     e.remove(); const x=document.createElement('div'); x.style.marginTop='8px'; x.innerHTML='Samjha raha hoon…'; d.appendChild(x);
     try{
