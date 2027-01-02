@@ -228,6 +228,10 @@ header{padding:0 46px}
 .cqimg button.ok{background:#1e9e4a;border-color:#1e9e4a;color:#fff}
 .cqimg button.no{background:#d93636;border-color:#d93636;color:#fff}
 .cqres:not(:empty){margin-top:8px}
+.fu{margin-top:10px;display:flex;flex-direction:column}
+.fu button{display:flex;gap:10px;align-items:flex-start;text-align:left;background:none;border:none;border-top:1px solid rgba(127,127,127,.25);color:inherit;font:inherit;padding:10px 2px;cursor:pointer}
+.fu i{font-style:normal;color:#5aa9ff;flex:none}
+.fu span{border-bottom:1px dotted rgba(127,127,127,.7)}
 .yn button:disabled{opacity:.45}
 .yn [hidden]{display:none}
 </style>
@@ -1020,7 +1024,7 @@ async function fillQ(fr,pi,id,ready){
 }
 function showQ(pi,q){
   const txt=q.text!=null;
-  const d=bot(`<b>${PN[pi]}</b> · Q${q.id} · <small>${q.subject}</small>${txt?`<iframe class="qframe" title="Q${q.id}"></iframe>`:`<img class="qimg" alt="Q${q.id}" src="data:image/png;base64,${q.img}"><div class="cqimg">${[1,2,3,4].map(n=>`<button data-o="${n}">${n}</button>`).join('')}</div>`}<div class="yn"><button data-s disabled>Submit</button><button data-a>👁 Answer dekho</button></div><div class="cqres"></div><div class="yn cqmore"></div>`);
+  const d=bot(`<b>${PN[pi]}</b> · Q${q.id} · <small>${q.subject}</small>${txt?`<iframe class="qframe" title="Q${q.id}"></iframe>`:`<img class="qimg" alt="Q${q.id}" src="data:image/png;base64,${q.img}"><div class="cqimg">${[1,2,3,4].map(n=>`<button data-o="${n}">${n}</button>`).join('')}</div>`}<div class="yn"><button data-s disabled>Submit</button><button data-a>👁 Answer dekho</button></div><div class="cqres"></div><div class="yn cqmore"></div><div class="cqfu"></div>`);
   const sb=d.querySelector('[data-s]'), a=d.querySelector('[data-a]'), res=d.querySelector('.cqres'), more=d.querySelector('.cqmore');
   let opts=[], win=null, pick=0, locked=false;
   const paint=()=>opts.forEach(b=>{
@@ -1040,19 +1044,19 @@ function showQ(pi,q){
     more.innerHTML=(win&&win.cqHas?'<button data-v>📖 Solution</button>':'')+(q.answer==='drop'?'':'<button data-e>💡 Samjhao</button>')+'<button data-r>🔁 Dobara</button>';
     const v=more.querySelector('[data-v]'), e=more.querySelector('[data-e]');
     if(v) v.onclick=()=>{v.remove();win.cqSol();};
-    more.querySelector('[data-r]').onclick=()=>{locked=false;pick=0;paint();sb.disabled=true;sb.hidden=a.hidden=false;res.innerHTML=more.innerHTML='';if(win)win.document.getElementById('sol').hidden=true;};
+    more.querySelector('[data-r]').onclick=()=>{locked=false;pick=0;paint();sb.disabled=true;sb.hidden=a.hidden=false;res.innerHTML=more.innerHTML=d.querySelector('.cqfu').innerHTML='';d.querySelectorAll('.cqex').forEach(x=>x.remove());if(win)win.document.getElementById('sol').hidden=true;};
     if(e) explain(e);
+    fuQ(d.querySelector('.cqfu'),pi,q);
   };
   sb.onclick=()=>{if(pick) finish(true);};
   a.onclick=()=>finish(false);
   if(txt) fillQ(d.querySelector('.qframe'),pi,q.id,ready); else ready([...d.querySelectorAll('[data-o]')],null);
   const explain=e=>e.onclick=async()=>{
     if(!navigator.onLine||!localStorage.getItem('cbKey')){d.insertAdjacentHTML('beforeend','<div style="margin-top:8px"><small>Samjhane ke liye internet + ⚙️ mein Gemini key chahiye.</small></div>');return;}
-    e.remove(); const x=document.createElement('div'); x.style.marginTop='8px'; x.innerHTML='Samjha raha hoon…'; d.appendChild(x);
+    e.remove(); const x=document.createElement('div'); x.style.marginTop='8px'; x.className='cqex'; x.innerHTML='Samjha raha hoon…'; d.appendChild(x);
     try{
       const fig=q.text!=null?((q.figs.join(' ').match(/base64,([A-Za-z0-9+\/=]+)/)||[])[1]||(q.figs[0]&&q.figs[0][0]!=='<'?q.figs[0]:'')):q.img;
-      const t=await gem((q.text!=null?'Ye NEET ka sawal hai:\n'+q.text+'\n':'Photo mein NEET ka ek sawal hai. ')+'NTA answer key ke mutabik sahi option: '+q.answer+'. Simple Hinglish mein step-by-step samjhao ki ye option kyun sahi hai, zaroori formula likho. Sahi option badalna mat.',false,fig?{mime:q.text!=null&&fig[0]==='/'?'image/jpeg':'image/png',data:fig}:undefined);
-      x.innerHTML=fmtAI(t);
+      await aiInto(x,(q.text!=null?'Ye NEET ka sawal hai:\n'+q.text+'\n':'Photo mein NEET ka ek sawal hai. ')+'NTA answer key ke mutabik sahi option: '+q.answer+'. Simple Hinglish mein step-by-step samjhao ki ye option kyun sahi hai, zaroori formula likho. Sahi option badalna mat.',fig?{mime:q.text!=null&&fig[0]==='/'?'image/jpeg':'image/png',data:fig}:undefined,'Sawal: '+(q.text||'(photo wala sawal)'));
     }catch(er){x.innerHTML='⚠️ '+esc(er.message);}
     cbM.scrollTop=cbM.scrollHeight;
   };
@@ -1130,11 +1134,48 @@ async function paperAsk(text){
 }
 /* ===== Router: app ke sawal -> offline Gemma, baaki -> Gemini ===== */
 const APPRX=/\b(neet|re-?neet|paper|pyq|answer key|mock|test|sawal|sawaal|question|prashn|app|chatbot|option|chapter)\b|\bq\s?\d+|20\d\d/i;
+/* ===== ↪ FOLLOW-UP SUJHAV (Google AI jaisa): jawab ke neeche tap karte hi agla jawab ===== */
+function fuList(box,items){
+  if(!items.length) return;
+  const w=document.createElement('div'); w.className='fu';
+  items.forEach(it=>{const b=document.createElement('button');b.type='button';b.innerHTML='<i>↪</i><span>'+esc(it.label)+'</span>';b.onclick=()=>{if(busy)return;b.remove();if(!w.children.length)w.remove();it.run();};w.appendChild(b);});
+  box.appendChild(w);
+}
+const FURULE='\n\nJawab ke baad bilkul aakhir mein ek alag line par ===NEXT=== likho, aur uske neeche isi topic se jude 3 chhote follow-up sawal (jo student aage poochna chahega), har line mein ek, bina number ya bullet ke, 60 akshar se chhote, bina LaTeX.';
+/* Gemini ka jawab box mein dikhao, neeche uske follow-up; ctx = pichhli baat taaki follow-up samajh aaye */
+async function aiInto(box,prompt,img,ctx,tag){
+  const raw=await gem(prompt+FURULE,false,img);
+  const p=raw.split(/\**={2,}\s*NEXT\s*={2,}\**/i), ans=p[0].trim();
+  box.innerHTML=fmtAI(ans)+(tag?'<br><small>(Gemini: '+usedModel+')</small>':'');
+  const next=(p[1]||'').split('\n').map(x=>x.replace(/^\s*(?:[-*•↪]|\d+[.)])\s*/,'').replace(/[*`$]/g,'').trim()).filter(x=>x.length>3).slice(0,3);
+  fuList(box,next.map(q=>({label:q,run:()=>fuAsk(q,(ctx+'\n\nTumhara pichhla jawab: '+ans).slice(-5000),img)})));
+}
+async function fuAsk(q,ctx,img){
+  usr(q); busy=true; const st=bot('Soch raha hoon…');
+  try{
+    if(!navigator.onLine||!localStorage.getItem('cbKey')) throw new Error('Iske liye internet + ⚙️ mein Gemini key chahiye.');
+    await aiInto(st,'Tum ek NEET ke experienced teacher ho. Pichhli baat ke hisaab se student ke follow-up sawal ka simple Hinglish mein sahi jawab do.\n\nPichhli baat:\n'+ctx+'\n\nFollow-up sawal: '+q,img,ctx+'\n\nStudent: '+q,true);
+  }catch(e){st.innerHTML='⚠️ '+esc(e.message);}
+  finally{busy=false;cbM.scrollTop=cbM.scrollHeight;}
+}
+/* question card ke baad: agla sawal / isi chapter ke sawal (offline) */
+async function fuQ(box,pi,q){
+  const items=[];
+  try{
+    const nx=(await getMock(pi)).find(x=>x.id===q.id+1);
+    if(nx) items.push({label:'Agla sawal dikhao (Q'+nx.id+')',run:()=>{usr('Q'+nx.id);showQ(pi,nx);}});
+  }catch(e){}
+  const c=((TOPIC.papers[String(pi)]||{})[q.id]||[])[0];
+  if(c&&TOPIC.chapters[c]){
+    const nm=TOPIC.chapters[c][0], hits=topicHits([c],null).filter(h=>!(h.pi===pi&&h.n===q.id));
+    if(hits.length) items.push({label:nm+' ke aur sawal ('+hits.length+')',run:async()=>{usr(nm+' ke aur sawal');busy=true;try{await showHits(hits,0);}finally{busy=false;}}});
+  }
+  box.innerHTML=''; fuList(box,items);
+}
 async function outAsk(text){
   busy=true; const st=bot('Gemini se pooch raha hoon…');
   try{
-    const a=await gem('Tum ek helpful assistant ho. Simple Hinglish mein, chhota aur sahi jawab do.\n\nSawal: '+text);
-    st.innerHTML=fmtAI(a)+`<br><small>(Gemini: ${usedModel})</small>`;
+    await aiInto(st,'Tum ek helpful assistant ho. Simple Hinglish mein, chhota aur sahi jawab do.\n\nSawal: '+text,undefined,'Student: '+text,true);
   }catch(e){st.innerHTML='⚠️ '+esc(e.message);}
   finally{busy=false;}
 }
@@ -1182,8 +1223,7 @@ async function askImg(text,img){
   if(!k) return void bot('Photo ke liye Gemini API key chahiye. ⚙️ dabake key daalo.');
   busy=true; const st=bot('Photo dekh raha hoon…');
   try{
-    const a=await gem('Tum ek NEET/JEE ke experienced teacher ho. Photo mein jo sawal ya doubt hai use dhyan se padho aur step-by-step solve karo. Simple Hinglish mein samjhao, zaroori formula likho, aur aakhir mein final answer saaf likho. Agar photo saaf nahi hai to batao.'+(text?'\n\nUser ka message: '+text:''),false,img);
-    st.innerHTML=fmtAI(a)+`<br><small>(Gemini: ${usedModel})</small>`;
+    await aiInto(st,'Tum ek NEET/JEE ke experienced teacher ho. Photo mein jo sawal ya doubt hai use dhyan se padho aur step-by-step solve karo. Simple Hinglish mein samjhao, zaroori formula likho, aur aakhir mein final answer saaf likho. Agar photo saaf nahi hai to batao.'+(text?'\n\nUser ka message: '+text:''),img,'Student ne photo bheji. '+text,true);
   }catch(e){st.innerHTML='⚠️ '+esc(e.message);}
   finally{busy=false;}
 }
